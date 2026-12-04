@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ReproTfm Condition="'$(ReproTfm)' == ''">net11.0</ReproTfm>
+    <TargetFramework>$(ReproTfm)</TargetFramework>
+    <MauiVersion Condition="'$(MauiVersion)' == ''">11.0.10</MauiVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls.Core" Version="$(MauiVersion)" />
+  </ItemGroup>
+</Project>

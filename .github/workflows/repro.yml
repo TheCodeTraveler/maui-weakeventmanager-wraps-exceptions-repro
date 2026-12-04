@@ -1,0 +1,92 @@
+name: Repro
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: repro-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    DOTNET_NOLOGO: 'true'
+    DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+    repro:
+        name: repro (${{ matrix.os }}, MAUI ${{ matrix.maui }})
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 20
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    -   { os: ubuntu-24.04, tfm: net11.0, maui: 11.0.10, legs: 'bug control fix' }
+                    -   { os: windows-2025, tfm: net11.0, maui: 11.0.10, legs: 'bug control fix' }
+                    -   { os: ubuntu-24.04, tfm: net10.0, maui: 10.0.90, legs: 'baseline' }
+                    -   { os: windows-2025, tfm: net10.0, maui: 10.0.90, legs: 'baseline' }
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Setup .NET SDK
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    global-json-file: global.json
+
+            -   name: Restore and Build the repro
+                id: build
+                shell: bash
+                run: dotnet build src/Repro/Repro.csproj -c Release -p:ReproTfm=${{ matrix.tfm }} -p:MauiVersion=${{ matrix.maui }}
+
+            -   name: Run the legs (the bug leg must show the wrapping, the others must be clean)
+                if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+                shell: bash
+                run: |
+                    for leg in ${{ matrix.legs }}; do
+                        dotnet run --no-build -c Release --project src/Repro -p:ReproTfm=${{ matrix.tfm }} -p:MauiVersion=${{ matrix.maui }} -- "$leg" 2>&1 | tee "repro-$leg.log" || true
+                    done
+
+            -   name: Assert every leg and write the summary
+                if: always()
+                shell: bash
+                run: |
+                    {
+                        echo "## ${{ matrix.os }}, MAUI ${{ matrix.maui }} (${{ matrix.tfm }}): subscriber exceptions through WeakEventManager (no device)"
+                        echo
+                        echo 'The workflow is green only when the bug leg shows TargetInvocationException and the control, fix and baseline legs show the expected exception types.'
+                        echo
+                    } >> "$GITHUB_STEP_SUMMARY"
+                    failed=0
+                    for leg in ${{ matrix.legs }}; do
+                        if grep -q "C31 REPRO RESULT leg=$leg ok=True scenarios=" "repro-$leg.log" 2>/dev/null; then
+                            tr -d '\r' < "results/$leg.md" >> "$GITHUB_STEP_SUMMARY"
+                        else
+                            failed=1
+                            {
+                                echo "### $leg leg"
+                                echo
+                                echo "**FAIL: $leg leg did not report ok=True (see the uploaded log).**"
+                                if [ -f "results/$leg.md" ]; then
+                                    echo
+                                    tr -d '\r' < "results/$leg.md" | tail -n +3
+                                fi
+                            } >> "$GITHUB_STEP_SUMMARY"
+                        fi
+                        echo >> "$GITHUB_STEP_SUMMARY"
+                    done
+                    exit $failed
+
+            -   name: Upload repro logs
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: results-${{ matrix.os }}-maui-${{ matrix.maui }}
+                    path: |
+                        repro-*.log
+                        results/*.md
+                    if-no-files-found: error
