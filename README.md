@@ -2,7 +2,7 @@
 
 `Microsoft.Maui.WeakEventManager.HandleEvent` calls each subscriber with `MethodInfo.Invoke`, so a subscriber's exception arrives as a `TargetInvocationException` ("Exception has been thrown by the target of an invocation"; in Android and Apple Release builds only the resource key `Arg_TargetInvocationException`). This is a .NET 10 servicing regression, carried into 11.0. Up to MAUI 10.0.101, the public `BindingDiagnostics.BindingFailed` and `VisualDiagnostics.VisualTreeChanged` events delivered the subscriber's own exception. They have wrapped it since moving onto `WeakEventManager`: `BindingFailed` in 10.0.110 and `VisualTreeChanged` in 10.0.120, and both still do in 10.0.130 and 11.0.10.
 
-CI: (run link added after the first run)
+CI: [run 47295169210](https://github.com/TheCodeTraveler/maui-weakeventmanager-wraps-exceptions-repro/actions/runs/47295169210)
 Upstream issue: (to be filed)
 
 ## Reproduce locally
