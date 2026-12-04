@@ -27,8 +27,10 @@ jobs:
                 include:
                     -   { os: ubuntu-24.04, tfm: net11.0, maui: 11.0.10, legs: 'bug control fix' }
                     -   { os: windows-2025, tfm: net11.0, maui: 11.0.10, legs: 'bug control fix' }
-                    -   { os: ubuntu-24.04, tfm: net10.0, maui: 10.0.90, legs: 'baseline' }
-                    -   { os: windows-2025, tfm: net10.0, maui: 10.0.90, legs: 'baseline' }
+                    -   { os: ubuntu-24.04, tfm: net10.0, maui: 10.0.130, legs: 'bug' }
+                    -   { os: windows-2025, tfm: net10.0, maui: 10.0.130, legs: 'bug' }
+                    -   { os: ubuntu-24.04, tfm: net10.0, maui: 10.0.101, legs: 'baseline' }
+                    -   { os: windows-2025, tfm: net10.0, maui: 10.0.101, legs: 'baseline' }
         steps:
             -   name: Checkout code
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,6 +39,7 @@ jobs:
                 uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
                 with:
                     global-json-file: global.json
+                    dotnet-version: 10.0.x
 
             -   name: Restore and Build the repro
                 id: build

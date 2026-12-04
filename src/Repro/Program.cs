@@ -2,9 +2,9 @@ using System.Reflection;
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Controls.Internals;
+using Microsoft.Maui.Controls.Xaml.Diagnostics;
 using Repro;
 
-// Usage: dotnet run -c Release --project src/Repro -- bug|control|baseline|fix
 var leg = args.Length > 0 ? args[0] : string.Empty;
 
 // Must be set before VisualDiagnostics reads it, or OnChildAdded returns early and raises nothing.
@@ -12,23 +12,22 @@ Environment.SetEnvironmentVariable("ENABLE_XAML_DIAGNOSTICS_SOURCE_INFO", "1");
 
 var scenarios = leg switch
 {
-	// Subscribers throw InvalidOperationException; each MAUI event surfaces TargetInvocationException instead.
 	"bug" => new[]
 	{
 		new Scenario("WeakEventManager.HandleEvent", Expect.Wrapped, RaiseWeakEventManager),
 		new Scenario("Command.CanExecuteChanged", Expect.Wrapped, RaiseCommandCanExecuteChanged),
 		new Scenario("VisualDiagnostics.VisualTreeChanged", Expect.Wrapped, RaiseVisualTreeChanged),
+		new Scenario("BindingDiagnostics.BindingFailed", Expect.Wrapped, RaiseBindingFailed),
 	},
-	// Same throwing subscriber on a plain C# event: the subscriber's own exception type arrives.
 	"control" => new[] { new Scenario("plain event", Expect.Raw, RaisePlainEvent) },
-	// On MAUI 10.0.90 VisualTreeChanged is a plain event (raw exception); the other two were already wrapped.
+	// 10.0.101 is the last release where BindingFailed and VisualTreeChanged are plain events; WeakEventManager and Command already wrapped.
 	"baseline" => new[]
 	{
 		new Scenario("VisualDiagnostics.VisualTreeChanged", Expect.Raw, RaiseVisualTreeChanged),
+		new Scenario("BindingDiagnostics.BindingFailed", Expect.Raw, RaiseBindingFailed),
 		new Scenario("WeakEventManager.HandleEvent", Expect.Wrapped, RaiseWeakEventManager),
 		new Scenario("Command.CanExecuteChanged", Expect.Wrapped, RaiseCommandCanExecuteChanged),
 	},
-	// One-line fix applied to a copy of WeakEventManager: the subscriber's own exception arrives.
 	"fix" => new[] { new Scenario("WeakEventManager copy with DoNotWrapExceptions", Expect.Raw, RaiseFixedWeakEventManager) },
 	_ => null
 };
@@ -125,6 +124,23 @@ static void RaiseVisualTreeChanged()
 	}
 }
 
+static void RaiseBindingFailed()
+{
+	// SendBindingFailure returns early unless this switch is on.
+	AppContext.SetSwitch("Microsoft.Maui.RuntimeFeature.EnableMauiDiagnostics", true);
+	BindingDiagnostics.BindingFailed += ThrowingSubscriber.OnBindingFailed;
+	try
+	{
+		var label = new Label();
+		label.SetBinding(Label.TextProperty, new Binding("DoesNotExist"));
+		label.BindingContext = new object();
+	}
+	finally
+	{
+		BindingDiagnostics.BindingFailed -= ThrowingSubscriber.OnBindingFailed;
+	}
+}
+
 static void RaisePlainEvent()
 {
 	EventHandler<EventArgs> plainEvent = null;
@@ -149,4 +165,6 @@ static class ThrowingSubscriber
 	}
 
 	public static void OnVisualTreeChanged(object sender, VisualTreeChangeEventArgs args) => OnEvent(sender, args);
+
+	public static void OnBindingFailed(object sender, BindingBaseErrorEventArgs args) => OnEvent(sender, args);
 }
