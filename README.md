@@ -1,6 +1,6 @@
 # maui-weakeventmanager-wraps-exceptions-repro
 
-`Microsoft.Maui.WeakEventManager.HandleEvent` calls each subscriber with `MethodInfo.Invoke`, so a subscriber's exception arrives as a `TargetInvocationException` ("Exception has been thrown by the target of an invocation"; in trimmed Release builds only the resource key `Arg_TargetInvocationException`). This is a .NET 10 servicing regression, carried into 11.0: the public `BindingDiagnostics.BindingFailed` (since 10.0.110) and `VisualDiagnostics.VisualTreeChanged` (since 10.0.120) delivered the subscriber's own exception until they moved onto `WeakEventManager`.
+`Microsoft.Maui.WeakEventManager.HandleEvent` calls each subscriber with `MethodInfo.Invoke`, so a subscriber's exception arrives as a `TargetInvocationException` ("Exception has been thrown by the target of an invocation"; in Android and Apple Release builds only the resource key `Arg_TargetInvocationException`). This is a .NET 10 servicing regression, carried into 11.0. Up to MAUI 10.0.101, the public `BindingDiagnostics.BindingFailed` and `VisualDiagnostics.VisualTreeChanged` events delivered the subscriber's own exception. They have wrapped it since moving onto `WeakEventManager`: `BindingFailed` in 10.0.110 and `VisualTreeChanged` in 10.0.120, and both still do in 10.0.130 and 11.0.10.
 
 CI: (run link added after the first run)
 Upstream issue: (to be filed)
@@ -28,7 +28,7 @@ Every subscriber throws `InvalidOperationException("thrown by the subscriber")` 
 
 - Observed on MAUI 11.0.10 and 10.0.130: `WeakEventManager.HandleEvent`, `Command.CanExecuteChanged`, `VisualDiagnostics.VisualTreeChanged` and `BindingDiagnostics.BindingFailed` throw `TargetInvocationException` with the `InvalidOperationException` as `InnerException`.
 - Expected: the subscriber's own `InvalidOperationException`, as with a plain C# event, or `BindingFailed` and `VisualTreeChanged` on MAUI 10.0.101.
-- Catch blocks on the original type, and logs and crash reports, only see the wrapper.
+- A `catch (InvalidOperationException)` misses it, and logs and crash reports lead with the generic wrapper and its message instead of the subscriber's error.
 
 ## Versions
 
